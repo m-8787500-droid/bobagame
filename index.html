@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BobaTown: Education Edition</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* --- 1. 全局设置 --- */
+        body { 
+            margin: 0; overflow: hidden; font-family: 'Fredoka', sans-serif; background: #2d3436; 
+            touch-action: none; /* 防止手机滑动屏幕 */
+            user-select: none; /* 防止长按选中文本 */
+            -webkit-user-select: none;
+        }
+
+        /* --- 2. 开始界面 --- */
+        #start-screen {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-image: linear-gradient(rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.6)), url('cover.jpg');
+            background-size: cover; background-position: center;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 9999; color: white; text-align: center; transition: opacity 0.5s ease;
+        }
+        #start-screen h1 { font-size: 5em; margin-bottom: 10px; text-shadow: 0 5px 15px rgba(0,0,0,0.5); letter-spacing: 2px; }
+        #start-screen p { font-size: 1.8em; margin-bottom: 50px; text-shadow: 0 2px 10px rgba(0,0,0,0.5); font-weight: 600; }
+        .start-btn {
+            padding: 15px 60px; font-size: 24px; border: none; border-radius: 50px;
+            background: #fff; color: #e17055; font-weight: 800; cursor: pointer;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4); transition: all 0.2s; text-transform: uppercase;
+        }
+        .start-btn:hover { transform: scale(1.1) translateY(-5px); background: #ffeaa7; box-shadow: 0 15px 30px rgba(0,0,0,0.5); }
+
+        /* --- 3. 游戏舞台 --- */
+        #game-stage {
+            position: relative; width: 100vw; height: 100vh;
+            background-image: url('map.jpg'); background-size: cover; background-position: center;
+            display: none;
+        }
+
+        /* --- 4. 统一功能栏 (UI) --- */
+        .right-panel {
+            position: absolute; 
+            top: 30px; 
+            right: 30px; 
+            display: flex; flex-direction: column; gap: 12px; 
+            z-index: 50; align-items: flex-end;
+        }
+
+        /* 统一按钮样式 */
+        .ui-badge {
+            background: rgba(255, 255, 255, 0.95); 
+            border: none; 
+            padding: 8px 16px; 
+            border-radius: 15px; 
+            font-size: 15px; 
+            font-weight: bold; color: #2d3436;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15); 
+            cursor: pointer;
+            display: flex; align-items: center; gap: 8px; 
+            transition: transform 0.2s;
+            font-family: 'Fredoka', sans-serif; 
+            width: fit-content;
+            height: 40px; 
+            box-sizing: border-box;
+        }
+
+        .ui-badge:hover { transform: scale(1.05) translateX(-3px); }
+        .badge-money { border-left: 5px solid #fdcb6e; cursor: default; } 
+        .badge-money:hover { transform: none; }
+        .btn-shop { border-left: 5px solid #00b894; }
+        .btn-ai { border-left: 5px solid #0984e3; }
+
+        /* --- 5. 商店区域 (隐形大框) --- */
+        .shop-zone {
+            position: absolute; width: 200px; height: 160px;
+            background: transparent; border: 2px solid transparent; 
+            display: flex; justify-content: center; align-items: center;
+            color: transparent; font-weight: 600; font-size: 22px; letter-spacing: 2px;
+            text-transform: uppercase; text-align: center; transition: all 0.4s ease;
+        }
+        .shop-zone.active {
+            border: 3px solid rgba(255, 255, 255, 0.8);
+            background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(2px);
+            box-shadow: 0 0 30px rgba(255, 255, 255, 0.4), inset 0 0 20px rgba(255, 255, 255, 0.2);
+            color: #fff; text-shadow: 0 0 10px rgba(0,0,0,0.8); transform: scale(1.02); z-index: 20;
+        }
+        #zone-boba { top: 12%; left: 24%; } #zone-book { top: 12%; right: 22%; }   
+        #zone-food { bottom: 10%; left: 19%; } #zone-tech { bottom: 10%; right: 17%; }
+
+        /* --- 玩家（猫猫） --- */
+        #player {
+            position: absolute;
+            width: 102px;   
+            height: 153px;  
+            transform: scale(0.5); 
+            transform-origin: bottom center;
+            background-image: url("cat_sprite2.png"); 
+            background-repeat: no-repeat;
+            background-size: 408px 612px; 
+            image-rendering: pixelated;
+            left: 0; top: 0; z-index: 10;
+        }
+
+        /* ---------------- 行走动画 ---------------- */
+        @keyframes walk {
+            from { background-position-x: 0px; }
+            to   { background-position-x: -408px; } 
+        }
+        #player.walking { animation: walk 0.8s steps(4) infinite; }
+
+        /* ---------------- 方向（Y 轴） ---------------- */
+        #player.facing-down { background-position-y: 0px; }
+        #player.facing-left { background-position-y: -153px; }
+        #player.facing-right { background-position-y: -306px; }
+        #player.facing-up { background-position-y: -459px; }
+        
+        /* --- 7. HUD Prompt --- */
+        .hud-prompt {
+            position: absolute; bottom: 40px; left: 50%; transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.7); padding: 10px 40px; border-radius: 5px;
+            color: white; font-size: 16px; letter-spacing: 1px; display: none; 
+            border: 1px solid rgba(255,255,255,0.3); animation: fadeIn 0.3s ease; z-index: 30;
+        }
+        .key { border-bottom: 2px solid #aaa; color: #fff; padding: 0 5px; font-weight: bold;}
+        @keyframes fadeIn { from{opacity:0; transform:translate(-50%, 10px);} to{opacity:1; transform:translate(-50%, 0);} }
+
+        /* --- 8. 弹窗系统 --- */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.75); backdrop-filter: blur(5px);
+            display: none; justify-content: center; align-items: center; z-index: 100;
+        }
+        .modal-content {
+            background: #fff; width: 750px; max-height: 85vh;
+            border-radius: 20px; padding: 30px; overflow-y: auto; position: relative;
+            box-shadow: 0 25px 50px rgba(0,0,0,0.5); text-align: center;
+        }
+        .close-btn { position: absolute; top: 20px; right: 25px; font-size: 30px; cursor: pointer; color: #aaa; }
+        .close-btn:hover { color: #000; }
+        h2 { color: #2d3436; margin-top: 0; font-size: 2em; letter-spacing: -1px; display: flex; align-items: center; justify-content: center; gap: 10px;}
+        
+        .btn {
+            background: #2d3436; color: white; border: none; padding: 12px 25px;
+            border-radius: 8px; font-size: 16px; cursor: pointer; margin: 10px 5px; transition: 0.2s;
+        }
+        .btn:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.2); }
+        .btn-green { background: #00b894; }
+        .btn-gemini { 
+            background: linear-gradient(135deg, #4285f4, #9b72cb, #d96570); 
+            border: none; color: white; font-weight: bold; width: 100%; margin-top: 10px;
+            box-shadow: 0 5px 15px rgba(66, 133, 244, 0.3);
+        }
+        .btn-outline { background: transparent; border: 2px solid #2d3436; color: #2d3436; }
+
+        /* Upgrade Item Style */
+        .upgrade-item {
+            display: flex; justify-content: space-between; align-items: center;
+            background: #f1f2f6; padding: 15px; margin: 10px 0; border-radius: 10px;
+            border-left: 5px solid #b2bec3; text-align: left;
+        }
+        .upgrade-item.bought { border-left-color: #00b894; opacity: 0.7; }
+        .upgrade-info h4 { margin: 0; font-size: 1.2em; }
+        .upgrade-info p { margin: 5px 0 0; color: #636e72; font-size: 0.9em; }
+
+        /* Chatbot Style */
+        .chat-container {
+            height: 400px; display: flex; flex-direction: column; 
+            border: 2px solid #dfe6e9; border-radius: 10px; overflow: hidden; background: #fdfbf7;
+        }
+        .chat-history {
+            flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px;
+        }
+        .chat-bubble {
+            max-width: 80%; padding: 10px 15px; border-radius: 15px; font-size: 15px; line-height: 1.4;
+            position: relative; animation: popIn 0.3s ease;
+        }
+        .chat-bot { background: #dfe6e9; color: #2d3436; align-self: flex-start; border-bottom-left-radius: 2px; }
+        .chat-user { background: #0984e3; color: white; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .chat-input-area { display: flex; padding: 10px; background: #fff; border-top: 1px solid #ddd; }
+        #chatInput { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 20px; margin-right: 10px; }
+        @keyframes popIn { from{transform:scale(0.8); opacity:0;} to{transform:scale(1); opacity:1;} }
+
+        /* Note & Scenario Styles */
+        .note-container { text-align: left; padding-right: 10px; }
+        .note-section { background: #f8f9fa; border-left: 5px solid #6c5ce7; padding: 15px; margin-bottom: 20px; border-radius: 8px; }
+        .note-title { color: #2c3e50; margin-top: 0; border-bottom: 1px dashed #ccc; padding-bottom: 5px; margin-bottom: 10px; font-size: 1.2em; }
+        .shift-grid { display: flex; gap: 15px; margin: 20px 0; }
+        .shift-card { flex: 1; background: #fff; border: 2px solid #ddd; border-radius: 10px; padding: 10px; font-size: 0.9em; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .akronim-badge { background: #ffeaa7; color: #d35400; padding: 2px 8px; border-radius: 4px; font-weight: bold; margin-right: 5px; }
+        .scenario-card { background: #ffeaa7; color: #2d3436; padding: 20px; border-radius: 15px; display: flex; align-items: center; gap: 20px; text-align: left; border: 2px solid #fdcb6e; }
+        .scenario-emoji { font-size: 50px; }
+        #previewImg { max-width: 100%; max-height: 200px; display: none; margin: 10px auto; border-radius: 10px; border: 2px solid #ddd; }
+        .scan-line { width: 100%; height: 3px; background: #0984e3; position: absolute; top: 0; animation: scan 2s infinite linear; display: none;}
+        @keyframes scan { 0%{top:0} 100%{top:100%} }
+        .float-money { position: absolute; color: #fdcb6e; font-weight: bold; font-size: 24px; animation: floatUp 1s ease-out forwards; pointer-events: none; z-index: 1000; }
+        @keyframes floatUp { to { transform: translateY(-50px); opacity: 0; } }
+
+        /* Quiz Option Styling */
+        .quiz-option {
+            width: 100%; margin: 8px 0; padding: 15px;
+            border: 2px solid #dfe6e9; border-radius: 12px;
+            background: #fff; color: #2d3436; font-weight: bold; font-size: 1.1em;
+            transition: all 0.2s; text-align: left; position: relative;
+        }
+        .quiz-option:hover { background: #f1f2f6; border-color: #0984e3; transform: translateX(5px); }
+        .quiz-explanation {
+            background: #ffeaa7; color: #d35400; padding: 10px; border-radius: 8px;
+            margin-top: 10px; font-size: 0.9em; text-align: left; display: none;
+            border-left: 4px solid #e17055;
+        }
+
+        /* --- ✅ 新增：手机虚拟按键样式 (仅在小屏幕显示) --- */
+        #mobile-controls {
+            display: none; /* 电脑上默认隐藏 */
+            position: fixed; bottom: 20px; left: 0; width: 100%; height: 160px; z-index: 90;
+            pointer-events: none; /* 让中间区域可穿透 */
+        }
+        @media (max-width: 768px) {
+            #mobile-controls { display: block; } /* 手机上显示 */
+            .hud-prompt { top: 100px; bottom: auto; } /* 调整HUD位置 */
+        }
+        
+        .d-pad {
+            position: absolute; bottom: 10px; left: 20px; width: 150px; height: 150px; pointer-events: auto;
+        }
+        .d-btn {
+            position: absolute; width: 50px; height: 50px;
+            background: rgba(255,255,255,0.25); border: 2px solid rgba(255,255,255,0.5);
+            border-radius: 12px; color: white; display: flex; justify-content: center; align-items: center;
+            font-size: 24px; backdrop-filter: blur(4px); touch-action: none; cursor: pointer;
+        }
+        .d-btn:active { background: rgba(255,255,255,0.6); transform: scale(0.9); }
+        #btn-up { top: 0; left: 50px; } #btn-down { bottom: 0; left: 50px; }
+        #btn-left { top: 50px; left: 0; } #btn-right { top: 50px; right: 0; }
+
+        .action-btn {
+            position: absolute; bottom: 30px; right: 30px; width: 90px; height: 90px;
+            background: rgba(0, 184, 148, 0.9); border: 4px solid #fff; border-radius: 50%;
+            color: white; font-weight: bold; font-size: 16px; display: flex; justify-content: center; align-items: center;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3); pointer-events: auto; touch-action: none; 
+            opacity: 0.5; transition: all 0.3s; cursor: pointer;
+        }
+        .action-btn.active { opacity: 1; transform: scale(1.1); background: #00b894; animation: pulse 1s infinite; }
+        @keyframes pulse { 0%{box-shadow: 0 0 0 0 rgba(0,184,148,0.7);} 70%{box-shadow: 0 0 0 10px rgba(0,184,148,0);} 100%{box-shadow: 0 0 0 0 rgba(0,184,148,0);} }
+
+    </style>
+</head>
+<body>
+
+    <audio id="bgm" loop>
+        <source src="https://cdn.pixabay.com/download/audio/2022/05/27/audio_1808fbf07a.mp3?filename=lofi-study-112191.mp3" type="audio/mpeg">
+    </audio>
+
+    <div id="start-screen">
+        <h1>🐱 BobaTown RPG</h1>
+        <p>Jadilah Pengurus Kedai Boba Terhebat!</p>
+        <button class="start-btn" onclick="startGame()">▶ MULA BERNIAGA</button>
+    </div>
+
+    <div id="game-stage">
+        <div class="right-panel">
+            <div class="ui-badge badge-money">
+                💰 RM <span id="moneyDisplay">0</span>
+            </div>
+            <button class="ui-badge btn-shop" onclick="openModal({id:'upgrade'})">
+                🏪 Upgrade
+            </button>
+            <button class="ui-badge btn-ai" onclick="openModal({id:'chatbot'})">
+                🤖 Cikgu AI
+            </button>
+        </div>
+
+        <div class="shop-zone" id="zone-boba">Boba Shop</div>
+        <div class="shop-zone" id="zone-book">Library</div>
+        <div class="shop-zone" id="zone-food">Quiz Market</div>
+        <div class="shop-zone" id="zone-tech">Scanner</div>
+
+        <div id="player" class="facing-down"></div>
+        <div id="hud" class="hud-prompt">PRESS <span class="key">SPACE</span> TO ENTER</div>
+
+        <div id="mobile-controls">
+            <div class="d-pad">
+                <div class="d-btn" id="btn-up">⬆</div>
+                <div class="d-btn" id="btn-left">⬅</div>
+                <div class="d-btn" id="btn-right">➡</div>
+                <div class="d-btn" id="btn-down">⬇</div>
+            </div>
+            <div class="action-btn" id="actionBtn" onclick="handleAction()">MASUK</div>
+        </div>
+    </div>
+
+    <div id="modal-upgrade" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAll()">×</span>
+            <h2>🏪 Naik Taraf Kedai</h2>
+            <p style="color: #636e72;">Beli peralatan untuk tingkatkan jualan!</p>
+            <p style="background: #e0f7fa; padding: 10px; display: inline-block; border-radius: 10px;">
+                Pendapatan Semasa: <b>RM <span id="currentIncome">50</span></b> / Jualan
+            </p>
+            <div id="upgrade-list" style="margin-top: 20px;">
+                <div class="upgrade-item" id="upg-1">
+                    <div class="upgrade-info"><h4>🥤 Resipi Rahsia</h4><p>+RM 10 Income</p></div>
+                    <button class="btn btn-green" onclick="buyUpgrade(1, 100, 10)">Beli RM100</button>
+                </div>
+                <div class="upgrade-item" id="upg-2">
+                    <div class="upgrade-info"><h4>🛋️ Kerusi Empuk</h4><p>+RM 20 Income</p></div>
+                    <button class="btn btn-green" onclick="buyUpgrade(2, 250, 20)">Beli RM250</button>
+                </div>
+                <div class="upgrade-item" id="upg-3">
+                    <div class="upgrade-info"><h4>📢 Iklan TikTok</h4><p>+RM 50 Income</p></div>
+                    <button class="btn btn-green" onclick="buyUpgrade(3, 500, 50)">Beli RM500</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-chatbot" class="modal-overlay">
+        <div class="modal-content" style="width: 500px;">
+            <span class="close-btn" onclick="closeAll()">×</span>
+            <h2>🤖 Cikgu AI (Super Pintar)</h2>
+            <div class="chat-container">
+                <div class="chat-history" id="chatHistory">
+                    <div class="chat-bubble chat-bot">Hai! Saya Cikgu AI. Saya boleh jawab soalan Ekonomi: DD/SS, Keanjalan, Wang, Bank, dll.</div>
+                </div>
+                <div class="chat-input-area">
+                    <input type="text" id="chatInput" placeholder="Tanya soalan..." onkeypress="handleChatKey(event)">
+                    <button class="btn btn-green" style="margin:0; padding: 10px 20px;" onclick="sendChat()">Hantar</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-boba" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAll()">×</span>
+            <h2>🧋 Urus Niaga Boba</h2>
+            <div class="scenario-card">
+                <div class="scenario-emoji" id="sit-emoji">☀️</div>
+                <div>
+                    <h3 id="sit-title" style="margin:0; font-size: 1.3em;">Situasi...</h3>
+                    <p id="sit-desc" style="margin: 5px 0;">...</p>
+                    <div id="sit-effect" style="font-weight: bold; color: #d63031; font-size: 0.9em;">Effect</div>
+                </div>
+            </div>
+            <div style="background:#dfe6e9; padding:15px; border-radius:15px; margin:15px 0; font-family: monospace; font-size: 1.3em;">
+                Qd = <span id="val-qd" style="color:#e17055">...</span> | Qs = <span id="val-qs" style="color:#0984e3">...</span>
+            </div>
+            <p>Tetapkan Harga Keseimbangan (RM):</p>
+            <input type="number" id="priceInput" style="padding:10px; border-radius:5px; width:80px; text-align:center; font-size:18px; border:1px solid #ccc;">
+            <button class="btn btn-green" onclick="checkPrice()">Tetapkan Harga</button>
+            <button class="btn btn-outline" onclick="nextSituation()">Situasi Baru 🔄</button>
+            <div id="chartResult" style="font-weight:bold; margin-top:10px; padding: 10px; background: #f8f9fa; border-radius: 8px; font-size: 0.95em; min-height: 20px; color: #2d3436;"></div>
+            <div style="height: 250px;"><canvas id="chartCanvas"></canvas></div>
+        </div>
+    </div>
+
+    <div id="modal-book" class="modal-overlay">
+        <div class="modal-content" style="text-align: left;">
+            <span class="close-btn" onclick="closeAll()">×</span>
+            <h2 style="text-align:center; color:#2c3e50;">📚 Teori Perubahan Keseimbangan</h2>
+            
+            <div class="note-section" style="border-left-color: #e17055; background: #fff5f0;">
+                <h3 class="note-title">🔥 Teknik Hafalan Cepat (Akronim)</h3>
+                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                    <div style="flex: 1; min-width: 250px;">
+                        <b style="color:#e17055; font-size: 1.1em;">Faktor DD -> P.I.P.I</b>
+                        <ul style="margin-top: 5px; list-style: none; padding-left: 0;">
+                            <li><span class="akronim-badge">P</span>endapatan Pengguna</li>
+                            <li><span class="akronim-badge">I</span>klan / Citarasa</li>
+                            <li><span class="akronim-badge">P</span>esaing (Barang Ganti)</li>
+                            <li><span class="akronim-badge">I</span>stimewa (Jangkaan Harga)</li>
+                        </ul>
+                    </div>
+                    <div style="flex: 1; min-width: 250px;">
+                        <b style="color:#0984e3; font-size: 1.1em;">Faktor SS -> T.O.B.A.T</b>
+                        <ul style="margin-top: 5px; list-style: none; padding-left: 0;">
+                            <li><span class="akronim-badge">T</span>eknologi</li>
+                            <li><span class="akronim-badge">O</span>bjektif Firma</li>
+                            <li><span class="akronim-badge">B</span>ahan Mentah (Kos)</li>
+                            <li><span class="akronim-badge">A</span>sal (Dasar Kerajaan)</li>
+                            <li><span class="akronim-badge">T</span>ahun (Cuaca)</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <div class="note-section">
+                <h3 class="note-title">1. Konsep Permintaan (Permintaan)</h3>
+                <p><strong>Definisi:</strong> Keinginan dan kemampuan pengguna untuk membeli barang dan perkhidmatan pada harga tertentu.</p>
+                <p><strong>Hukum Permintaan:</strong> Semakin tinggi harga, semakin rendah kuantiti diminta (hubungan songsang).</p>
+            </div>
+
+             <div class="note-section">
+                <h3 class="note-title">2. Konsep Penawaran (Penawaran)</h3>
+                <p><strong>Definisi:</strong> Kesanggupan dan kemampuan pengeluar untuk menjual barang dan perkhidmatan pada harga tertentu.</p>
+                <p><strong>Hukum Penawaran:</strong> Semakin tinggi harga, semakin tinggi kuantiti ditawarkan (hubungan langsung).</p>
+            </div>
+
+             <div class="note-section">
+                <h3 class="note-title">3. Keseimbangan Pasaran</h3>
+                 <p>Keseimbangan pasaran tercapai apabila <strong>Kuantiti Diminta (Qd) = Kuantiti Ditawarkan (Qs)</strong>.</p>
+            </div>
+
+            <div class="note-section">
+                <h3 class="note-title">4. Kenapa Formula Berbeza?</h3>
+                <p>Setiap situasi pasaran mengubah persamaan matematik:</p>
+                <ul>
+                    <li><b>Permintaan (DD) Naik:</b> Nombor awal dalam persamaan Qd menjadi lebih BESAR.</li>
+                    <li><b>Permintaan (DD) Turun:</b> Nombor awal dalam persamaan Qd menjadi lebih KECIL.</li>
+                    <li><b>Penawaran (SS) Naik:</b> Nombor awal dalam persamaan Qs bertambah (Keluk ke Kanan).</li>
+                </ul>
+            </div>
+            
+            <div class="shift-grid">
+                <div class="shift-card" style="border-color:#8e44ad;">
+                    <b>DD Berubah (Permintaan)</b><br>
+                    • Cuaca Panas (DD ⬆️)<br>
+                    • Musim Hujan (DD ⬇️)<br>
+                    • Viral (DD ⬆️)
+                </div>
+                <div class="shift-card" style="border-color:#27ae60;">
+                    <b>SS Berubah (Penawaran)</b><br>
+                    • Teknologi Baru (SS ⬆️)<br>
+                    • Harga Barang Mentah Naik (SS ⬇️)<br>
+                    • Subsidi Kerajaan (SS ⬆️)
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-tech" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAll()">×</span>
+            <h2>📷 AI Scanner (Google Gemini)</h2>
+            
+            <div style="border: 2px dashed #b2bec3; padding: 30px; border-radius: 10px; background: #fdfbf7; margin-bottom: 20px;">
+                <span style="font-size: 60px;">🧠</span>
+                <h3 style="color: #2d3436;">Gunakan Google Gemini</h3>
+                <p style="color: #636e72;">Sila upload gambar soalan anda terus di laman web Gemini untuk jawapan yang paling tepat.</p>
+                <ul style="text-align: left; color: #444; font-size: 0.95em; display: inline-block;">
+                    <li>1. Tekan butang di bawah.</li>
+                    <li>2. Klik ikon gambar di Gemini.</li>
+                    <li>3. Upload soalan & tanya jawapan!</li>
+                </ul>
+            </div>
+            
+            <a href="https://gemini.google.com/app" target="_blank" style="text-decoration: none;">
+                <button class="btn btn-gemini" style="padding: 15px 30px; font-size: 18px; width: 100%; display: flex; justify-content: center; align-items: center; gap: 10px;">
+                    🚀 Buka Gemini & Upload Gambar
+                </button>
+            </a>
+            <p style="font-size: 0.9em; color: #888; margin-top: 15px;">(Akan membuka tab baru)</p>
+
+        </div>
+    </div>
+
+    <div id="modal-food" class="modal-overlay">
+        <div class="modal-content">
+            <span class="close-btn" onclick="closeAll()">×</span>
+            <h2>🐟 Kuiz & Untung</h2>
+            <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+                <span style="background:#dfe6e9; padding:5px 10px; border-radius:5px;">Jawab untuk dapat RM!</span>
+            </div>
+            <div class="info-box" style="min-height: 80px; font-size: 1.1em; font-weight: bold; display:flex; align-items:center; justify-content:center;" id="qText">Loading...</div>
+            <div id="qOptions"></div>
+            <p id="qFeedback" style="height: 20px; font-weight: bold; margin-top:10px;"></p>
+            <div id="qExplanation" class="quiz-explanation"></div>
+            <button class="btn btn-outline" style="display:none; margin: 10px auto;" id="nextQBtn" onclick="nextQuestion()">Soalan Seterusnya ➡</button>
+        </div>
+    </div>
+
+
+    <script>
+        // --- 0. 全局变量 ---
+        let gold = 0;
+        let incomePerSale = 50;
+        let gameActive = false;
+        // 保留原有的速度设置，不做修改
+        const player = { x: 50, y: 50, speed: 1.6 }; 
+        const keys = {};
+        
+        let isMoving = false;
+        let currentDir = 'down';
+
+        // --- 1. 游戏初始化 ---
+        function startGame() {
+            document.getElementById('start-screen').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('start-screen').style.display = 'none';
+                document.getElementById('game-stage').style.display = 'block';
+                gameActive = true;
+                gameLoop();
+            }, 500);
+            const bgm = document.getElementById('bgm');
+            bgm.volume = 0.4; bgm.play().catch(e => console.log("Audio:", e));
+        }
+
+        function addMoney(amount, x, y) {
+            gold += amount;
+            document.getElementById('moneyDisplay').innerText = gold;
+            if(x && y) {
+                const floatEl = document.createElement('div');
+                floatEl.className = 'float-money';
+                floatEl.innerText = `+ RM ${amount}`;
+                floatEl.style.left = x + 'px'; floatEl.style.top = y + 'px';
+                document.body.appendChild(floatEl);
+                setTimeout(() => floatEl.remove(), 1000);
+            }
+        }
+
+        function buyUpgrade(id, cost, boost) {
+            const btn = document.querySelector(`#upg-${id} button`);
+            const item = document.getElementById(`upg-${id}`);
+            if (gold >= cost) {
+                gold -= cost;
+                incomePerSale += boost;
+                document.getElementById('moneyDisplay').innerText = gold;
+                document.getElementById('currentIncome').innerText = incomePerSale;
+                btn.innerText = "Dibeli ✅"; btn.disabled = true; btn.style.background = "#b2bec3";
+                item.classList.add("bought");
+                alert(`Tahniah! Pendapatan kini RM${incomePerSale}/jualan.`);
+            } else { alert("Duit tak cukup!"); }
+        }
+
+        // --- Cikgu AI ---
+        const aiKnowledgeBase = {
+            "dd": "<b>Permintaan (DD):</b> Keinginan dan kemampuan membeli. Hukum: Harga Naik ⬆, Kuantiti Turun ⬇ (Songsang).",
+            "permintaan": "<b>Permintaan (DD):</b> Keinginan dan kemampuan membeli. Hukum: Harga Naik ⬆, Kuantiti Turun ⬇ (Songsang).",
+            "ss": "<b>Penawaran (SS):</b> Kesanggupan pengeluar menjual. Hukum: Harga Naik ⬆, Kuantiti Naik ⬆ (Langsung).",
+            "penawaran": "<b>Penawaran (SS):</b> Kesanggupan pengeluar menjual. Hukum: Harga Naik ⬆, Kuantiti Naik ⬆ (Langsung).",
+            "seimbang": "<b>Keseimbangan Pasaran:</b> Berlaku apabila Qd = Qs. Tiada lebihan permintaan atau penawaran.",
+            "anjal": "<b>Keanjalan (Ed):</b> Mengukur tindak balas kuantiti terhadap perubahan harga. Ed > 1 (Anjal/Mewah), Ed < 1 (Tak Anjal/Mesti).",
+            "wang": "<b>Wang:</b> Alat perantaraan pertukaran. Fungsi: Alat ukuran nilai, penyimpan nilai, bayaran tertunda.",
+            "bank": "<b>Bank Pusat:</b> Mengawal kestabilan mata wang. <b>Bank Perdagangan:</b> Menerima deposit dan beri pinjaman.",
+            "pengeluaran": "<b>Pengeluaran:</b> Proses menukar input (buruh, tanah, modal) kepada output.",
+            "kos": "<b>Kos Tetap:</b> Tak berubah (Sewa). <b>Kos Berubah:</b> Berubah ikut output (Bahan mentah).",
+            "pasaran": "<b>Struktur Pasaran:</b> Persaingan Sempurna, Monopoli, Oligopoli, Persaingan Bermonopoli.",
+            "inflasi": "<b>Inflasi:</b> Kenaikan tingkat harga umum secara berterusan. Diatasi dengan Dasar Kewangan Menguncup.",
+            "hello": "Hai! Saya sedia membantu anda belajar Ekonomi.",
+            "nama": "Saya Cikgu AI BobaTown!"
+        };
+
+        function handleChatKey(e) {
+            if (e.key === 'Enter') sendChat();
+        }
+
+        function sendChat() {
+            const input = document.getElementById('chatInput');
+            const history = document.getElementById('chatHistory');
+            const rawText = input.value.trim();
+            const text = rawText.toLowerCase();
+            
+            if (!text) return;
+            
+            history.innerHTML += `<div class="chat-bubble chat-user">${rawText}</div>`;
+            input.value = "";
+            
+            let reply = "";
+            let found = false;
+
+            for (const [key, value] of Object.entries(aiKnowledgeBase)) {
+                if (text.includes(key)) {
+                    reply = value;
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found) {
+                reply = "Topik menarik! Cuba gunakan butang <b>Scanner</b> untuk tanya Google Gemini secara terus.";
+            }
+
+            setTimeout(() => {
+                history.innerHTML += `<div class="chat-bubble chat-bot">${reply}</div>`;
+                history.scrollTop = history.scrollHeight;
+            }, 600);
+        }
+
+        // --- Movement & Animation ---
+        const playerEl = document.getElementById('player');
+        window.addEventListener('keydown', e => keys[e.key] = true);
+        window.addEventListener('keyup', e => {
+            keys[e.key] = false;
+            if (e.key === ' ' && nearbyZone && gameActive) openModal(nearbyZone);
+        });
+
+        const zones = {
+            'zone-boba': { id: 'boba', name: 'Boba Shop' },
+            'zone-book': { id: 'book', name: 'Library' },
+            'zone-food': { id: 'food', name: 'Market' },
+            'zone-tech': { id: 'tech', name: 'Scanner' }
+        };
+        let nearbyZone = null;
+
+        function gameLoop() {
+            if (!gameActive) return;
+
+            let moveX = 0; let moveY = 0;
+            isMoving = false;
+
+            if (keys['w'] || keys['ArrowUp']) { moveY = -player.speed; currentDir = 'up'; isMoving = true; }
+            else if (keys['s'] || keys['ArrowDown']) { moveY = player.speed; currentDir = 'down'; isMoving = true; }
+            if (keys['a'] || keys['ArrowLeft']) { moveX = -player.speed * 0.8; currentDir = 'left'; isMoving = true; }
+            else if (keys['d'] || keys['ArrowRight']) { moveX = player.speed * 0.8; currentDir = 'right'; isMoving = true; }
+
+            // 保持原有的移动逻辑和算法，不修改速度
+            player.x += moveX / window.innerWidth * 100 * 2;
+            player.y += moveY / window.innerHeight * 100 * 2;
+            player.x = Math.max(0, Math.min(94, player.x));
+            player.y = Math.max(0, Math.min(92, player.y));
+
+            playerEl.style.left = player.x + '%';
+            playerEl.style.top = player.y + '%';
+
+            updatePlayerSprite();
+            checkCollisions();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function updatePlayerSprite() {
+            playerEl.classList.remove('facing-down', 'facing-up', 'facing-left', 'facing-right', 'walking');
+            playerEl.classList.add(`facing-${currentDir}`);
+            if (isMoving) playerEl.classList.add('walking');
+        }
+
+        function checkCollisions() {
+            let found = null;
+            const playerCenterX = (window.innerWidth * (player.x / 100)) + 25;
+            const playerCenterY = (window.innerHeight * (player.y / 100)) + 70;
+
+            for (const [zoneId, data] of Object.entries(zones)) {
+                const el = document.getElementById(zoneId);
+                const rect = el.getBoundingClientRect();
+                if (playerCenterX > rect.left && playerCenterX < rect.right && playerCenterY > rect.top && playerCenterY < rect.bottom) {
+                    found = data; el.classList.add('active');
+                } else { el.classList.remove('active'); }
+            }
+            nearbyZone = found;
+            
+            // UI 更新
+            const hud = document.getElementById('hud');
+            const actionBtn = document.getElementById('actionBtn'); // 手机互动按钮
+            
+            if (nearbyZone) {
+                hud.style.display = 'block';
+                hud.innerHTML = `PRESS <span class="key">SPACE</span> TO ENTER <b>${nearbyZone.name}</b>`;
+                if(actionBtn) {
+                    actionBtn.classList.add('active'); // 按钮亮起
+                }
+            } else { 
+                hud.style.display = 'none'; 
+                if(actionBtn) {
+                    actionBtn.classList.remove('active'); // 按钮变暗
+                }
+            }
+        }
+
+        function openModal(data) {
+            const id = data.id || data; 
+            document.getElementById('modal-' + id).style.display = 'flex';
+            keys['w'] = keys['s'] = keys['a'] = keys['d'] = false; 
+            if(id === 'boba') nextSituation(); 
+            if(id === 'food') startQuiz();
+        }
+
+        function closeAll() {
+            document.querySelectorAll('.modal-overlay').forEach(el => el.style.display = 'none');
+        }
+
+        // --- Boba Logic ---
+        const scenarios = [
+            { title: "Cuaca Panas Terik", desc: "Ramai orang dahaga. Permintaan boba meningkat!", effect: "DD beralih ke Kanan ⮕ (Qd Meningkat)", type: 'DD', a: 100, b: 4, c: 10, d: 5, highlight: 'a', img: 'icon_hot.png', emoji: '☀️' },
+            { title: "Musim Hujan", desc: "Sejuk.. orang kurang beli air ais.", effect: "DD beralih ke Kiri ⬅ (Qd Menurun)", type: 'DD', a: 40, b: 2, c: 10, d: 4, highlight: 'a', img: 'icon_rain.png', emoji: '🌧️' },
+            { title: "Mesin Boba Canggih", desc: "Pengeluaran jadi lagi cepat & murah.", effect: "SS beralih ke Kanan ⮕ (Qs Meningkat)", type: 'SS', a: 80, b: 4, c: 32, d: 4, highlight: 'c', img: 'icon_tech.png', emoji: '🤖' },
+            { title: "Harga Gula Naik", desc: "Kos bahan mentah meningkat. Stok kurang.", effect: "SS beralih ke Kiri ⬅ (Qs Menurun)", type: 'SS', a: 60, b: 5, c: -10, d: 5, highlight: 'c', img: 'icon_cost.png', emoji: '🍬' },
+            { title: "Viral di TikTok", desc: "Influencer Oyen post pasal kedai kita!", effect: "DD beralih ke Kanan ⮕ (Qd Meningkat)", type: 'DD', a: 120, b: 5, c: 20, d: 5, highlight: 'a', img: 'icon_viral.png', emoji: '📱' }
+        ];
+        let currSit = null; let myChart = null; let bobaSolved = false;
+
+        function nextSituation() {
+            bobaSolved = false;
+            currSit = scenarios[Math.floor(Math.random() * scenarios.length)];
+            document.getElementById('sit-title').innerText = currSit.title;
+            document.getElementById('sit-desc').innerText = currSit.desc;
+            document.getElementById('sit-effect').innerText = currSit.effect;
+            document.getElementById('sit-emoji').innerText = currSit.emoji;
+            document.getElementById('val-qd').innerText = `${currSit.a} - ${currSit.b}P`;
+            document.getElementById('val-qs').innerText = `${currSit.c} + ${currSit.d}P`;
+            document.getElementById('priceInput').value = "";
+            document.getElementById('chartResult').innerText = "";
+            if(myChart) myChart.destroy();
+        }
+        
+        function checkPrice() {
+            if(bobaSolved) return; 
+            const correctP = (currSit.a - currSit.c) / (currSit.b + currSit.d);
+            const userP = parseFloat(document.getElementById('priceInput').value);
+            const ctx = document.getElementById('chartCanvas').getContext('2d');
+            const prices = [0, 5, 10, 15, 20];
+            const qd = prices.map(p => currSit.a - currSit.b * p);
+            const qs = prices.map(p => currSit.c + currSit.d * p);
+            if(myChart) myChart.destroy();
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: { labels: prices, datasets: [{ label: 'DD', data: qd, borderColor: '#e17055' }, { label: 'SS', data: qs, borderColor: '#0984e3' }] },
+                options: { responsive: true, maintainAspectRatio: false }
+            });
+            
+            const res = document.getElementById('chartResult');
+            const roundedCorrect = correctP.toFixed(2);
+            
+            if(Math.abs(userP - correctP) < 0.5) {
+                res.innerHTML = `✨ TEPAT! Keseimbangan tercapai pada RM${roundedCorrect}.<br>Untung: + RM ${incomePerSale}`;
+                res.style.color = "#00b894";
+                addMoney(incomePerSale, window.innerWidth/2, window.innerHeight/2); 
+                bobaSolved = true;
+            } else {
+                let reason = "";
+                if (userP < correctP) {
+                    reason = "Harga terlalu <b>MURAH</b>. Berlaku Lebihan Permintaan (DD > SS). Harga perlu NAIK.";
+                } else {
+                    reason = "Harga terlalu <b>MAHAL</b>. Berlaku Lebihan Penawaran (SS > DD). Harga perlu TURUN.";
+                }
+                res.innerHTML = `❌ SALAH. Jawapan betul: <b>RM${roundedCorrect}</b>.<br><span style="font-size:0.9em; color:#636e72;">${reason}</span>`;
+                res.style.color = "#d63031";
+            }
+        }
+
+        // --- Quiz Logic ---
+        const questions = [
+            { 
+                q: "Apakah hukum permintaan?", 
+                opts: ["Harga Naik, Q Naik", "Harga Naik, Q Turun"], 
+                ans: 1, 
+                expl: "Hukum Permintaan adalah songsang: apabila harga mahal, orang kurang beli (Q turun)."
+            },
+            { 
+                q: "Qd = Qs merujuk kepada?", 
+                opts: ["Lebihan Penawaran", "Keseimbangan Pasaran", "Lebihan Pengguna"], 
+                ans: 1,
+                expl: "Keseimbangan pasaran ialah titik persilangan di mana Kuantiti Diminta sama dengan Kuantiti Ditawarkan."
+            },
+            { 
+                q: "Manakah BUKAN faktor penentu permintaan (DD)?", 
+                opts: ["Harga Barang Lain", "Citarasa", "Teknologi"], 
+                ans: 2,
+                expl: "Teknologi adalah faktor penentu Penawaran (SS), bukan Permintaan (DD)."
+            },
+            { 
+                q: "Pemberian subsidi kerajaan akan menyebabkan keluk SS...", 
+                opts: ["Beralih ke Kiri", "Beralih ke Kanan"], 
+                ans: 1,
+                expl: "Subsidi mengurangkan kos pengeluaran, jadi firma boleh tawar lebih banyak (Keluk SS ke Kanan)."
+            },
+            { 
+                q: "Jika harga pasaran lebih rendah dari harga keseimbangan, berlaku...", 
+                opts: ["Lebihan Permintaan", "Lebihan Penawaran"], 
+                ans: 0,
+                expl: "Bila harga murah, ramai orang nak beli tapi penjual tak nak jual. Jadi DD > SS (Lebihan Permintaan)."
+            },
+            { 
+                q: "Kawasan di bawah keluk DD dan di atas harga pasaran ialah:", 
+                opts: ["Lebihan Pengeluar", "Lebihan Pengguna"], 
+                ans: 1,
+                expl: "Lebihan Pengguna ialah beza antara harga yang sanggup dibayar dengan harga sebenar pasaran."
+            },
+            { 
+                q: "Pekali keanjalan > 1 bermaksud barang itu...", 
+                opts: ["Anjal (Mewah)", "Tak Anjal (Mesti)"], 
+                ans: 0,
+                expl: "Barang Anjal (Ed > 1) biasanya barang mewah. Sedikit perubahan harga beri kesan besar pada kuantiti."
+            }
+        ];
+        
+        let qIdx = 0;
+        function startQuiz() { qIdx = 0; updateQuizUI(); }
+        function updateQuizUI() {
+            if(qIdx >= questions.length) {
+                document.getElementById('qText').innerText = "Tamat!";
+                document.getElementById('qOptions').innerHTML = "";
+                document.getElementById('nextQBtn').style.display = 'none'; 
+                document.getElementById('qExplanation').style.display = 'none';
+                return;
+            }
+            const q = questions[qIdx];
+            document.getElementById('qText').innerText = q.q;
+            document.getElementById('qFeedback').innerText = "";
+            document.getElementById('qExplanation').style.display = 'none';
+            document.getElementById('nextQBtn').style.display = 'none';
+            
+            const container = document.getElementById('qOptions');
+            container.innerHTML = "";
+            q.opts.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = "btn btn-outline quiz-option";
+                btn.innerText = opt;
+                btn.onclick = () => answerQuiz(i, q.ans, btn, q.expl);
+                container.appendChild(btn);
+            });
+        }
+        
+        function answerQuiz(selected, correct, btn, explanation) {
+            const allBtns = document.querySelectorAll('.quiz-option');
+            allBtns.forEach(b => b.disabled = true);
+            const fb = document.getElementById('qFeedback');
+            const expBox = document.getElementById('qExplanation');
+            
+            if(selected === correct) {
+                btn.style.background = "#00b894"; btn.style.color = "#fff"; btn.style.borderColor = "#00b894";
+                fb.innerText = "BETUL! + RM 20"; fb.style.color = "#00b894";
+                addMoney(20, window.innerWidth/2, window.innerHeight/2); 
+            } else {
+                btn.style.background = "#d63031"; btn.style.color = "#fff"; btn.style.borderColor = "#d63031";
+                // Highlight the correct answer
+                allBtns[correct].style.background = "#00b894"; allBtns[correct].style.color = "#fff";
+                
+                fb.innerText = "SALAH."; fb.style.color = "#d63031";
+                // Show Explanation
+                expBox.style.display = "block";
+                expBox.innerHTML = `<b>💡 Penjelasan:</b> ${explanation}`;
+            }
+            document.getElementById('nextQBtn').style.display = 'block';
+        }
+        function nextQuestion() { qIdx++; updateQuizUI(); }
+
+        // --- ✅ 新增：手机触屏控制逻辑 ---
+        function setupTouchBtn(id, key) {
+            const btn = document.getElementById(id);
+            if(btn) {
+                btn.addEventListener('touchstart', (e) => { e.preventDefault(); keys[key] = true; });
+                btn.addEventListener('touchend', (e) => { e.preventDefault(); keys[key] = false; });
+            }
+        }
+        setupTouchBtn('btn-up', 'ArrowUp');
+        setupTouchBtn('btn-down', 'ArrowDown');
+        setupTouchBtn('btn-left', 'ArrowLeft');
+        setupTouchBtn('btn-right', 'ArrowRight');
+
+        function handleAction() {
+            if(nearbyZone && gameActive) openModal(nearbyZone);
+        }
+
+    </script>
+</body>
+</html>
